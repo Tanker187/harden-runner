@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StepSecurity Harden-Runner | CI/CD Supply Chain Security</title>
+  <meta name="description" content="Runtime security agent for GitHub Actions runners: block egress traffic, detect source code overwrite, and harden CI/CD workflows.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              400: '#34d399',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              900: '#064e3b',
+              950: '#022c22',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    pre, code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: rgba(51, 65, 85, 0.6);
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: rgba(71, 85, 105, 0.8);
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col font-sans antialiased bg-slate-950 text-slate-100 overflow-x-hidden selection:bg-emerald-500/30 selection:text-emerald-300">
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold shadow-inner">
+          <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-base tracking-tight text-white">StepSecurity</span>
+            <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Harden-Runner</span>
+            <span class="text-xs font-mono text-slate-400">v2.7.0</span>
+          </div>
+          <p class="text-[11px] text-slate-400">CI/CD Runtime Security & Outbound Traffic Blocking</p>
+        </div>
+      </div>
+
+      <!-- Quick stats / tags -->
+      <div class="hidden md:flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800/80 border border-slate-700/60 text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          25M+ Weekly CI Runs
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800/80 border border-slate-700/60 text-slate-300">
+          <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+          eBPF & Proxy Guard
+        </span>
+        <a href="https://github.com/step-security/harden-runner" target="_blank" class="px-3 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors border border-slate-700/60">
+          GitHub Repo
+        </a>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-slate-800/50 flex space-x-1 overflow-x-auto custom-scrollbar">
+      <button onclick="switchTab('hardener')" id="tab-btn-hardener" class="tab-btn px-4 py-2.5 text-xs font-semibold border-b-2 border-emerald-500 text-emerald-400 flex items-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+        Workflow Hardener & Fixer
+      </button>
+      <button onclick="switchTab('monitor')" id="tab-btn-monitor" class="tab-btn px-4 py-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        Process Monitor View (Telemetry)
+      </button>
+      <button onclick="switchTab('incidents')" id="tab-btn-incidents" class="tab-btn px-4 py-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+        Real Incident Detections (Case Studies)
+      </button>
+      <button onclick="switchTab('bravo')" id="tab-btn-bravo" class="tab-btn px-4 py-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Bravo Agent Config Engine
+      </button>
+      <button onclick="switchTab('docs')" id="tab-btn-docs" class="tab-btn px-4 py-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+        Architecture & How It Works
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+    <!-- TAB 1: WORKFLOW HARDENER & FIXER -->
+    <section id="tab-content-hardener" class="tab-panel space-y-6">
+      <!-- Hero Banner -->
+      <div class="relative overflow-hidden rounded-2xl border border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950/40 p-6">
+        <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                1-Click Workflow Hardening
+              </span>
+              <span class="text-xs text-slate-400">Zero Disruptions • Least Privilege</span>
+            </div>
+            <h1 class="text-xl md:text-2xl font-bold text-white tracking-tight">Harden Any GitHub Actions Workflow</h1>
+            <p class="text-sm text-slate-300 max-w-2xl">
+              Inspect existing CI/CD workflows, discover required endpoints for tools and package managers, restrict runner permissions, and inject Harden-Runner to block unauthorized egress calls.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button onclick="loadSampleWorkflow('test.yml')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              Load test.yml
+            </button>
+            <button onclick="loadSampleWorkflow('scorecards.yml')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              Load scorecards.yml
+            </button>
+            <button onclick="loadSampleWorkflow('vulnerable-demo')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition">
+              ⚠️ Load Vulnerable Demo
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hardener Workspace -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Left: Configuration & Policy Controls -->
+        <div class="lg:col-span-4 space-y-4">
+          
+          <!-- Workflow Selector -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+                Select Repository Workflow
+              </label>
+              <span id="workflows-count" class="text-[11px] font-mono text-slate-400">Loading...</span>
+            </div>
+            <select id="workflow-select" onchange="onWorkflowSelected(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+              <option value="">-- Choose workflow to inspect --</option>
+            </select>
+            <p class="text-[11px] text-slate-400">You can also edit or paste any GitHub Actions workflow YAML in the editor directly.</p>
+          </div>
+
+          <!-- Harden-Runner Policy Settings -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-800 pb-2">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37.996.608 2.296.07 2.572-1.065z"/></svg>
+              Security Policy Controls
+            </h3>
+
+            <!-- Egress Policy Radio -->
+            <div class="space-y-2">
+              <label class="text-xs font-semibold text-slate-200">Egress Traffic Policy</label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="cursor-pointer border border-slate-800 hover:border-slate-700 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-950/20 p-2.5 rounded-lg flex items-start gap-2 text-xs">
+                  <input type="radio" name="egress-policy" value="audit" checked class="mt-0.5 text-emerald-500 focus:ring-0">
+                  <div>
+                    <span class="font-bold text-slate-100 block">audit</span>
+                    <span class="text-[10px] text-slate-400">Log calls without blocking (Discovery mode)</span>
+                  </div>
+                </label>
+                <label class="cursor-pointer border border-slate-800 hover:border-slate-700 has-[:checked]:border-rose-500 has-[:checked]:bg-rose-950/20 p-2.5 rounded-lg flex items-start gap-2 text-xs">
+                  <input type="radio" name="egress-policy" value="block" class="mt-0.5 text-rose-500 focus:ring-0">
+                  <div>
+                    <span class="font-bold text-slate-100 block">block</span>
+                    <span class="text-[10px] text-slate-400">Drop unauthorized traffic (Enforcement)</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Runner privileges & hardening switches -->
+            <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
+              <label class="text-xs font-semibold text-slate-200">Runtime Protections</label>
+              
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/60 cursor-pointer hover:border-slate-700 text-xs">
+                <div>
+                  <span class="font-medium text-slate-200 block">Disable Sudo</span>
+                  <span class="text-[10px] text-slate-400">Prevent root escalations by build scripts</span>
+                </div>
+                <input type="checkbox" id="disable-sudo" checked class="rounded border-slate-700 text-emerald-500 focus:ring-0">
+              </label>
+
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/60 cursor-pointer hover:border-slate-700 text-xs">
+                <div>
+                  <span class="font-medium text-slate-200 block">Disable Sudo & Containers</span>
+                  <span class="text-[10px] text-slate-400">Block container daemon access</span>
+                </div>
+                <input type="checkbox" id="disable-sudo-containers" class="rounded border-slate-700 text-emerald-500 focus:ring-0">
+              </label>
+
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/60 cursor-pointer hover:border-slate-700 text-xs">
+                <div>
+                  <span class="font-medium text-slate-200 block">Monitor File Writes</span>
+                  <span class="text-[10px] text-slate-400">Detect binary & script overwrites</span>
+                </div>
+                <input type="checkbox" id="monitor-files" checked class="rounded border-slate-700 text-emerald-500 focus:ring-0">
+              </label>
+
+              <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-slate-800/60 cursor-pointer hover:border-slate-700 text-xs">
+                <div>
+                  <span class="font-medium text-slate-200 block">Least Privilege Token</span>
+                  <span class="text-[10px] text-slate-400">Enforce contents: read permission</span>
+                </div>
+                <input type="checkbox" id="least-privilege-token" checked class="rounded border-slate-700 text-emerald-500 focus:ring-0">
+              </label>
+            </div>
+
+            <!-- Custom Allowed Endpoints input -->
+            <div class="space-y-1.5 pt-2 border-t border-slate-800/80">
+              <label class="text-xs font-semibold text-slate-200 flex items-center justify-between">
+                <span>Extra Allowed Endpoints</span>
+                <span class="text-[10px] text-slate-400 font-mono">one per line</span>
+              </label>
+              <textarea id="extra-endpoints" rows="3" placeholder="api.company.internal:443&#10;storage.custom.net:443" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500"></textarea>
+            </div>
+
+            <!-- Action button -->
+            <button onclick="executeWorkflowHardening()" class="w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+              Apply Harden-Runner Step
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Side-by-side YAML Editor & Hardened Result -->
+        <div class="lg:col-span-8 space-y-4">
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 overflow-hidden">
+            
+            <!-- Editor Header -->
+            <div class="bg-slate-950/80 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-rose-500/80 inline-block"></span>
+                <span class="w-3 h-3 rounded-full bg-amber-500/80 inline-block"></span>
+                <span class="w-3 h-3 rounded-full bg-emerald-500/80 inline-block"></span>
+                <span id="current-workflow-name" class="ml-2 text-xs font-mono font-semibold text-slate-300">workflow.yml</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="hardened-badge" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Hardened with Egress Guard
+                </span>
+                <button onclick="copyHardenedYaml()" id="copy-btn" class="px-2.5 py-1 text-xs font-medium rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                  Copy YAML
+                </button>
+              </div>
+            </div>
+
+            <!-- Editors Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800">
+              <!-- Raw Input YAML -->
+              <div class="p-3 bg-slate-950/60">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">Original Workflow</span>
+                  <span class="text-[10px] font-mono text-slate-500">Editable</span>
+                </div>
+                <textarea id="raw-workflow-yaml" rows="22" class="w-full bg-slate-950 text-slate-200 font-mono text-xs p-3 rounded border border-slate-800 focus:outline-none focus:border-emerald-500 custom-scrollbar leading-relaxed" spellcheck="false" placeholder="Paste GitHub Actions YAML here..."></textarea>
+              </div>
+
+              <!-- Hardened YAML Result -->
+              <div class="p-3 bg-slate-950/80">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    Hardened Output with Harden-Runner
+                  </span>
+                  <span id="diff-summary" class="text-[10px] font-mono text-slate-400">Ready</span>
+                </div>
+                <textarea id="hardened-workflow-yaml" readonly rows="22" class="w-full bg-slate-950/90 text-emerald-300 font-mono text-xs p-3 rounded border border-emerald-950/60 focus:outline-none custom-scrollbar leading-relaxed" placeholder="Click 'Apply Harden-Runner Step' to generate secured workflow..."></textarea>
+              </div>
+            </div>
+
+            <!-- Endpoints Discovered Banner -->
+            <div id="detected-endpoints-box" class="p-3 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-slate-400 font-medium mr-1 text-[11px]">Auto-Detected Endpoints:</span>
+              <span class="px-2 py-0.5 rounded font-mono text-[11px] bg-slate-800 text-emerald-400 border border-slate-700">github.com:443</span>
+              <span class="px-2 py-0.5 rounded font-mono text-[11px] bg-slate-800 text-emerald-400 border border-slate-700">api.github.com:443</span>
+              <span class="px-2 py-0.5 rounded font-mono text-[11px] bg-slate-800 text-emerald-400 border border-slate-700">registry.npmjs.org:443</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROCESS MONITOR & TELEMETRY VIEW -->
+    <section id="tab-content-monitor" class="tab-panel hidden space-y-6">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl border border-slate-800 bg-slate-900/60">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-white tracking-tight">StepSecurity Process Monitor View</h2>
+            <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Run #7704454287</span>
+          </div>
+          <p class="text-xs text-slate-400">Real-time eBPF agent telemetry mapping every process, DNS lookup, outbound socket, and file write.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-xs text-slate-400">Simulated Policy:</label>
+          <select id="telemetry-policy" onchange="fetchSimulatedEvents(this.value)" class="bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 rounded px-2.5 py-1.5 focus:outline-none focus:border-emerald-500">
+            <option value="block">egress-policy: block (Strict)</option>
+            <option value="audit">egress-policy: audit (Permissive)</option>
+          </select>
+          <button onclick="fetchSimulatedEvents(document.getElementById('telemetry-policy').value)" class="px-3 py-1.5 rounded text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- Process Monitor Tabs: Network vs File vs Process -->
+      <div class="space-y-4">
+        <div class="flex border-b border-slate-800 space-x-4">
+          <button onclick="switchMonitorSubtab('network')" id="subtab-btn-network" class="pb-2 text-xs font-bold border-b-2 border-emerald-500 text-emerald-400 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>
+            Network Events (<span id="net-count">0</span>)
+          </button>
+          <button onclick="switchMonitorSubtab('files')" id="subtab-btn-files" class="pb-2 text-xs font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            File Events (<span id="file-count">0</span>)
+          </button>
+          <button onclick="switchMonitorSubtab('processes')" id="subtab-btn-processes" class="pb-2 text-xs font-bold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
+            Process Executions (<span id="proc-count">0</span>)
+          </button>
+        </div>
+
+        <!-- Subtab 1: Network Events Table -->
+        <div id="subtab-content-network" class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/40">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-slate-950/80 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Timestamp</th>
+                <th class="py-3 px-4">Workflow Step</th>
+                <th class="py-3 px-4">Process (PID)</th>
+                <th class="py-3 px-4">Destination Endpoint</th>
+                <th class="py-3 px-4">IP Address</th>
+                <th class="py-3 px-4">Policy Verdict</th>
+              </tr>
+            </thead>
+            <tbody id="network-events-tbody" class="divide-y divide-slate-800/60 text-slate-300">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Subtab 2: File Events Table -->
+        <div id="subtab-content-files" class="hidden overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/40">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-slate-950/80 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="py-3 px-4">Verdict</th>
+                <th class="py-3 px-4">Timestamp</th>
+                <th class="py-3 px-4">Step</th>
+                <th class="py-3 px-4">Process (PID)</th>
+                <th class="py-3 px-4">Action</th>
+                <th class="py-3 px-4">Target File Path</th>
+                <th class="py-3 px-4">Details</th>
+              </tr>
+            </thead>
+            <tbody id="file-events-tbody" class="divide-y divide-slate-800/60 text-slate-300">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Subtab 3: Process Executions Table -->
+        <div id="subtab-content-processes" class="hidden overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/40">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-slate-950/80 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Timestamp</th>
+                <th class="py-3 px-4">User</th>
+                <th class="py-3 px-4">Binary</th>
+                <th class="py-3 px-4">Command Line</th>
+                <th class="py-3 px-4">Security Note</th>
+              </tr>
+            </thead>
+            <tbody id="process-events-tbody" class="divide-y divide-slate-800/60 text-slate-300">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REAL INCIDENT DETECTIONS (CASE STUDIES) -->
+    <section id="tab-content-incidents" class="tab-panel hidden space-y-6">
+      <div class="p-6 rounded-2xl border border-slate-800 bg-slate-900/60">
+        <h2 class="text-xl font-bold text-white tracking-tight">Security Incidents Detected by Harden-Runner</h2>
+        <p class="text-sm text-slate-300 mt-1 max-w-3xl">
+          Real-world supply chain attacks, compromised popular npm packages, and malicious GitHub Actions that StepSecurity Harden-Runner detected and blocked in production pipelines.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" id="incidents-grid">
+        <!-- Rendered via JS -->
+      </div>
+    </section>
+
+    <!-- TAB 4: BRAVO AGENT CONFIG ENGINE -->
+    <section id="tab-content-bravo" class="tab-panel hidden space-y-6">
+      <div class="p-6 rounded-2xl border border-slate-800 bg-slate-900/60">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Core Engine Integration</span>
+          <span class="text-xs font-mono text-slate-400">src/bravo-config.ts</span>
+        </div>
+        <h2 class="text-xl font-bold text-white tracking-tight mt-1">Bravo Agent Configuration Dispatcher</h2>
+        <p class="text-sm text-slate-300 max-w-2xl mt-1">
+          In StepSecurity Harden-Runner, the setup action generates a specialized <code class="text-emerald-400">bravo-config</code> payload from workflow inputs and sends it to the background monitoring daemon.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Input Form -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+          <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Configure Input Parameters</h3>
+          
+          <div class="space-y-3 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Repository Name</label>
+              <input type="text" id="bravo-repo" value="step-security/harden-runner-demo" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-slate-400 mb-1">Run ID</label>
+                <input type="text" id="bravo-run-id" value="7704454287" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">Correlation ID</label>
+                <input type="text" id="bravo-corr-id" value="corr-1730000000" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-slate-400 mb-1">Allowed Endpoints</label>
+              <input type="text" id="bravo-endpoints" value="github.com:443 api.github.com:443 registry.npmjs.org:443" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-slate-400 mb-1">Egress Policy</label>
+                <select id="bravo-egress" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+                  <option value="block">block</option>
+                  <option value="audit">audit</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">One Time Key</label>
+                <input type="text" id="bravo-otk" value="otk_live_runner_9a8f2" class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 font-mono text-slate-200 focus:outline-none focus:border-emerald-500">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                <input type="checkbox" id="bravo-disable-sudo" checked class="rounded border-slate-700 text-emerald-500">
+                <span>disable_sudo</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                <input type="checkbox" id="bravo-disable-sudo-cont" class="rounded border-slate-700 text-emerald-500">
+                <span>disable_sudo_and_containers</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                <input type="checkbox" id="bravo-disable-file" class="rounded border-slate-700 text-emerald-500">
+                <span>disable_file_monitoring</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                <input type="checkbox" id="bravo-disable-telem" class="rounded border-slate-700 text-emerald-500">
+                <span>disable_telemetry</span>
+              </label>
+            </div>
+          </div>
+
+          <button onclick="testBravoConfig()" class="w-full py-2 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+            Generate Bravo Config via src/bravo-config.ts
+          </button>
+        </div>
+
+        <!-- Output JSON -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3 flex flex-col">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Resulting Daemon JSON Payload</h3>
+            <span class="text-[10px] font-mono text-emerald-400">buildBravoConfig()</span>
+          </div>
+          <pre id="bravo-result" class="flex-1 bg-slate-950 p-4 rounded-lg border border-slate-800 text-emerald-300 font-mono text-xs overflow-auto custom-scrollbar">{
+  "click": "Generate Bravo Config above to test"
+}</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ARCHITECTURE & DOCS -->
+    <section id="tab-content-docs" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Architecture Explanation -->
+        <div class="lg:col-span-2 space-y-4">
+          <div class="p-6 rounded-2xl border border-slate-800 bg-slate-900/60 space-y-4">
+            <h2 class="text-xl font-bold text-white tracking-tight">How Harden-Runner Secures CI/CD Runners</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <span class="text-emerald-400 font-bold uppercase tracking-wider text-[11px] block">1. Outbound Network Proxy</span>
+                <p class="text-slate-300 leading-relaxed">
+                  Harden-Runner redirects DNS and outbound HTTP/HTTPS socket connections through an in-memory local proxy. Traffic not matching the whitelist is dropped immediately.
+                </p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <span class="text-emerald-400 font-bold uppercase tracking-wider text-[11px] block">2. eBPF Kernel Probes</span>
+                <p class="text-slate-300 leading-relaxed">
+                  On Linux and ARC (Actions Runner Controller), eBPF tracepoints monitor system calls (<code class="text-emerald-400">execve</code>, <code class="text-emerald-400">connect</code>, <code class="text-emerald-400">write</code>) with zero overhead.
+                </p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <span class="text-emerald-400 font-bold uppercase tracking-wider text-[11px] block">3. Source Code & Binary Overwrite Guard</span>
+                <p class="text-slate-300 leading-relaxed">
+                  Monitors file writes to sensitive locations (/usr/local/bin, /tmp, workflow definition files) to prevent compromised build steps from replacing compilers or release packages.
+                </p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                <span class="text-emerald-400 font-bold uppercase tracking-wider text-[11px] block">4. Sudo & Container Restrictions</span>
+                <p class="text-slate-300 leading-relaxed">
+                  Can revoke sudo access and container engine daemon access (<code class="text-emerald-400">disable-sudo: true</code>) to prevent attackers from escaping runner sandboxes.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Documentation Viewer -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Repository Documentation</h3>
+              <div class="flex gap-2">
+                <button onclick="loadDoc('how-it-works')" class="px-2.5 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-200">
+                  how-it-works.md
+                </button>
+                <button onclick="loadDoc('limitations')" class="px-2.5 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-200">
+                  limitations.md
+                </button>
+              </div>
+            </div>
+            <pre id="doc-viewer" class="bg-slate-950 p-4 rounded-lg font-mono text-xs text-slate-300 max-h-96 overflow-y-auto custom-scrollbar whitespace-pre-wrap leading-relaxed">Loading document...</pre>
+          </div>
+        </div>
+
+        <!-- Screenshots / Diagrams from repo -->
+        <div class="space-y-4">
+          <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Architecture & Screenshots</h3>
+            
+            <div class="space-y-3">
+              <div class="rounded-lg overflow-hidden border border-slate-800 bg-slate-950 p-2">
+                <img src="/images/blocked-outbound-call-3.png" alt="Blocked Outbound Call" class="rounded w-full object-cover">
+                <span class="block text-[11px] font-mono text-slate-400 mt-1.5 text-center">Blocked Outbound Egress Detection</span>
+              </div>
+              <div class="rounded-lg overflow-hidden border border-slate-800 bg-slate-950 p-2">
+                <img src="/images/network-events.png" alt="Network Events" class="rounded w-full object-cover">
+                <span class="block text-[11px] font-mono text-slate-400 mt-1.5 text-center">Process Monitor: Network Events</span>
+              </div>
+              <div class="rounded-lg overflow-hidden border border-slate-800 bg-slate-950 p-2">
+                <img src="/images/file-events.png" alt="File Events" class="rounded w-full object-cover">
+                <span class="block text-[11px] font-mono text-slate-400 mt-1.5 text-center">Process Monitor: File Writes</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Notification Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 border border-emerald-500/50 text-slate-100 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-xs">
+    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+    <span id="toast-msg">Workflow hardened successfully!</span>
+  </div>
+
+  <script>
+    // Tab switching
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('border-emerald-500', 'text-emerald-400');
+        b.classList.add('border-transparent', 'text-slate-400');
+      });
+
+      const activeContent = document.getElementById('tab-content-' + tabId);
+      const activeBtn = document.getElementById('tab-btn-' + tabId);
+      if (activeContent) activeContent.classList.remove('hidden');
+      if (activeBtn) {
+        activeBtn.classList.remove('border-transparent', 'text-slate-400');
+        activeBtn.classList.add('border-emerald-500', 'text-emerald-400');
+      }
+
+      if (tabId === 'incidents') loadIncidents();
+      if (tabId === 'monitor') fetchSimulatedEvents('block');
+      if (tabId === 'docs') loadDoc('how-it-works');
+    }
+
+    function switchMonitorSubtab(subtabId) {
+      ['network', 'files', 'processes'].forEach(id => {
+        document.getElementById('subtab-content-' + id).classList.add('hidden');
+        const btn = document.getElementById('subtab-btn-' + id);
+        btn.classList.remove('border-emerald-500', 'text-emerald-400');
+        btn.classList.add('border-transparent', 'text-slate-400');
+      });
+
+      document.getElementById('subtab-content-' + subtabId).classList.remove('hidden');
+      const activeBtn = document.getElementById('subtab-btn-' + subtabId);
+      activeBtn.classList.remove('border-transparent', 'text-slate-400');
+      activeBtn.classList.add('border-emerald-500', 'text-emerald-400');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').innerText = msg;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3000);
+    }
+
+    // Load available workflows from the repo
+    async function loadWorkflows() {
+      try {
+        const res = await fetch('/api/workflows');
+        const data = await res.json();
+        const select = document.getElementById('workflow-select');
+        select.innerHTML = '<option value="">-- Choose workflow to inspect --</option>';
+        
+        if (data.workflows && data.workflows.length > 0) {
+          document.getElementById('workflows-count').innerText = `${data.workflows.length} workflows found`;
+          data.workflows.forEach(w => {
+            const opt = document.createElement('option');
+            opt.value = w.name;
+            opt.innerText = `${w.name} ${w.hasHardenRunner ? '🛡️ (Hardened)' : '⚠️ (Unprotected)'}`;
+            select.appendChild(opt);
+          });
+          // Auto load test.yml by default
+          loadSampleWorkflow('test.yml');
+        }
+      } catch (e) {
+        console.error('Failed to load workflows', e);
+      }
+    }
+
+    async function onWorkflowSelected(name) {
+      if (!name) return;
+      loadSampleWorkflow(name);
+    }
+
+    async function loadSampleWorkflow(name) {
+      if (name === 'vulnerable-demo') {
+        const vulnerableYaml = `name: CI Build & Publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: |
+          npm install
+          # Vulnerable post-install hook might phone home to unknown IP!
+
+      - name: Run Test Suite
+        run: npm test
+
+      - name: Upload Artifacts
+        run: curl -X POST https://storage.googleapis.com/build-artifacts -d @dist
+`;
+        document.getElementById('raw-workflow-yaml').value = vulnerableYaml;
+        document.getElementById('current-workflow-name').innerText = 'vulnerable-pipeline.yml';
+        executeWorkflowHardening();
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/workflows/' + encodeURIComponent(name));
+        const data = await res.json();
+        if (data.content) {
+          document.getElementById('raw-workflow-yaml').value = data.content;
+          document.getElementById('current-workflow-name').innerText = name;
+          executeWorkflowHardening();
+        }
+      } catch (e) {
+        console.error('Error fetching workflow', e);
+      }
+    }
+
+    async function executeWorkflowHardening() {
+      const workflowContent = document.getElementById('raw-workflow-yaml').value;
+      if (!workflowContent) return;
+
+      const egressPolicy = document.querySelector('input[name="egress-policy"]:checked').value;
+      const disableSudo = document.getElementById('disable-sudo').checked;
+      const disableSudoAndContainers = document.getElementById('disable-sudo-containers').checked;
+      const disableFileMonitoring = !document.getElementById('monitor-files').checked;
+      const leastPrivilegeToken = document.getElementById('least-privilege-token').checked;
+      
+      const extraEndpointsText = document.getElementById('extra-endpoints').value;
+      const extraEndpoints = extraEndpointsText.split('\n').map(s => s.trim()).filter(Boolean);
+
+      try {
+        const res = await fetch('/api/harden', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            workflowContent,
+            egressPolicy,
+            disableSudo,
+            disableSudoAndContainers,
+            disableFileMonitoring,
+            tokenPermission: leastPrivilegeToken ? 'read-all' : 'none',
+            allowedEndpoints: extraEndpoints,
+          })
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          document.getElementById('hardened-workflow-yaml').value = result.hardenedYaml;
+          document.getElementById('hardened-badge').classList.remove('hidden');
+          document.getElementById('diff-summary').innerText = `Injected in ${result.hardenStepsInjected} job(s)`;
+          
+          // Render detected endpoints pills
+          const box = document.getElementById('detected-endpoints-box');
+          box.innerHTML = `<span class="text-slate-400 font-medium mr-1 text-[11px]">Auto-Detected Endpoints:</span>`;
+          result.detectedEndpoints.forEach(ep => {
+            const pill = document.createElement('span');
+            pill.className = "px-2 py-0.5 rounded font-mono text-[11px] bg-slate-800 text-emerald-400 border border-slate-700";
+            pill.innerText = ep;
+            box.appendChild(pill);
+          });
+
+          showToast("Workflow hardened successfully!");
+        }
+      } catch (err) {
+        console.error("Hardening failed", err);
+      }
+    }
+
+    function copyHardenedYaml() {
+      const content = document.getElementById('hardened-workflow-yaml').value;
+      if (!content) return;
+      navigator.clipboard.writeText(content).then(() => {
+        showToast("Hardened YAML copied to clipboard!");
+      });
+    }
+
+    // Telemetry Events Monitor
+    async function fetchSimulatedEvents(policy = 'block') {
+      try {
+        const res = await fetch(`/api/simulated-events?policy=${policy}`);
+        const data = await res.json();
+
+        // Counts
+        document.getElementById('net-count').innerText = data.networkEvents.length;
+        document.getElementById('file-count').innerText = data.fileEvents.length;
+        document.getElementById('proc-count').innerText = data.processEvents.length;
+
+        // Render Network Table
+        const netTbody = document.getElementById('network-events-tbody');
+        netTbody.innerHTML = '';
+        data.networkEvents.forEach(ev => {
+          const isBlocked = ev.status === 'BLOCKED';
+          const isAuditWarning = ev.status.includes('SUSPICIOUS');
+          const badgeClass = isBlocked
+            ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+            : isAuditWarning
+            ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+            : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
+
+          const row = document.createElement('tr');
+          row.className = isBlocked ? 'bg-rose-950/20 hover:bg-rose-950/30 transition' : 'hover:bg-slate-800/40 transition';
+          row.innerHTML = `
+            <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded text-[10px] font-bold border ${badgeClass}">${ev.status}</span></td>
+            <td class="py-2.5 px-4 text-slate-400">${ev.timestamp}</td>
+            <td class="py-2.5 px-4 font-semibold text-slate-200">${ev.step}</td>
+            <td class="py-2.5 px-4 text-emerald-400 font-bold">${ev.process} <span class="text-slate-500 font-normal">(${ev.pid})</span></td>
+            <td class="py-2.5 px-4 font-semibold ${isBlocked ? 'text-rose-400' : 'text-slate-200'}">${ev.destination}</td>
+            <td class="py-2.5 px-4 text-slate-400">${ev.ip}</td>
+            <td class="py-2.5 px-4 text-[11px] ${isBlocked ? 'text-rose-300' : 'text-slate-400'}">${ev.reason}</td>
+          `;
+          netTbody.appendChild(row);
+        });
+
+        // Render File Table
+        const fileTbody = document.getElementById('file-events-tbody');
+        fileTbody.innerHTML = '';
+        data.fileEvents.forEach(ev => {
+          const isAlert = ev.status.includes('ALERT');
+          const row = document.createElement('tr');
+          row.className = isAlert ? 'bg-amber-950/20 hover:bg-amber-950/30 transition' : 'hover:bg-slate-800/40 transition';
+          row.innerHTML = `
+            <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded text-[10px] font-bold border ${isAlert ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'}">${ev.status}</span></td>
+            <td class="py-2.5 px-4 text-slate-400">${ev.timestamp}</td>
+            <td class="py-2.5 px-4 text-slate-200 font-semibold">${ev.step}</td>
+            <td class="py-2.5 px-4 text-emerald-400">${ev.process} (${ev.pid})</td>
+            <td class="py-2.5 px-4 font-bold ${isAlert ? 'text-rose-400' : 'text-slate-300'}">${ev.action}</td>
+            <td class="py-2.5 px-4 font-mono text-[11px] text-slate-300">${ev.path}</td>
+            <td class="py-2.5 px-4 text-[11px] text-slate-400">${ev.details || 'Standard build activity'}</td>
+          `;
+          fileTbody.appendChild(row);
+        });
+
+        // Render Process Table
+        const procTbody = document.getElementById('process-events-tbody');
+        procTbody.innerHTML = '';
+        data.processEvents.forEach(ev => {
+          const isBlocked = ev.status === 'BLOCKED';
+          const row = document.createElement('tr');
+          row.className = isBlocked ? 'bg-rose-950/20 hover:bg-rose-950/30 transition' : 'hover:bg-slate-800/40 transition';
+          row.innerHTML = `
+            <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded text-[10px] font-bold border ${isBlocked ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'}">${ev.status}</span></td>
+            <td class="py-2.5 px-4 text-slate-400">${ev.timestamp}</td>
+            <td class="py-2.5 px-4 font-bold ${ev.user === 'root' ? 'text-amber-400' : 'text-slate-300'}">${ev.user}</td>
+            <td class="py-2.5 px-4 text-emerald-400 font-bold">${ev.process}</td>
+            <td class="py-2.5 px-4 font-mono text-[11px] text-slate-300">${ev.cmdline}</td>
+            <td class="py-2.5 px-4 text-[11px] ${isBlocked ? 'text-rose-300 font-semibold' : 'text-slate-400'}">${ev.details || 'Legitimate process'}</td>
+          `;
+          procTbody.appendChild(row);
+        });
+
+      } catch (e) {
+        console.error('Error fetching simulated events', e);
+      }
+    }
+
+    // Incidents list
+    async function loadIncidents() {
+      try {
+        const res = await fetch('/api/incidents');
+        const data = await res.json();
+        const grid = document.getElementById('incidents-grid');
+        grid.innerHTML = '';
+
+        data.incidents.forEach(inc => {
+          const card = document.createElement('div');
+          card.className = "rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3 flex flex-col justify-between hover:border-slate-700 transition";
+          card.innerHTML = `
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${inc.severity === 'CRITICAL' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">
+                  ${inc.severity}
+                </span>
+                <span class="text-[11px] font-mono text-slate-500">${inc.date}</span>
+              </div>
+              <h3 class="text-sm font-bold text-white leading-snug">${inc.title}</h3>
+              <p class="text-xs text-slate-300 leading-relaxed">${inc.summary}</p>
+            </div>
+
+            <div class="space-y-2 pt-3 border-t border-slate-800/80 text-xs">
+              <div class="bg-slate-950 p-2.5 rounded border border-slate-800 space-y-1">
+                <span class="text-[10px] uppercase font-bold text-emerald-400 block tracking-wider">Harden-Runner Detection</span>
+                <p class="text-[11px] text-slate-300">${inc.howHardenRunnerStoppedIt}</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1 text-[11px] font-mono text-slate-400 pt-1">
+                <div><span class="text-slate-500">Destination:</span> ${inc.destination.split(' ')[0]}</div>
+                <div><span class="text-slate-500">Protection:</span> ${inc.detectionType}</div>
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      } catch (e) {
+        console.error('Error fetching incidents', e);
+      }
+    }
+
+    // Bravo Config testing
+    async function testBravoConfig() {
+      const payload = {
+        repo: document.getElementById('bravo-repo').value,
+        run_id: document.getElementById('bravo-run-id').value,
+        correlation_id: document.getElementById('bravo-corr-id').value,
+        allowed_endpoints: document.getElementById('bravo-endpoints').value,
+        egress_policy: document.getElementById('bravo-egress').value,
+        one_time_key: document.getElementById('bravo-otk').value,
+        disable_sudo: document.getElementById('bravo-disable-sudo').checked,
+        disable_sudo_and_containers: document.getElementById('bravo-disable-sudo-cont').checked,
+        disable_file_monitoring: document.getElementById('bravo-disable-file').checked,
+        disable_telemetry: document.getElementById('bravo-disable-telem').checked,
+      };
+
+      try {
+        const res = await fetch('/api/bravo-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        document.getElementById('bravo-result').innerText = JSON.stringify(data.bravoConfig, null, 2);
+        showToast("Generated bravo-config via core module!");
+      } catch (e) {
+        console.error('Error building bravo config', e);
+      }
+    }
+
+    // Load documentation
+    async function loadDoc(docName) {
+      try {
+        const res = await fetch('/api/docs/' + docName);
+        const data = await res.json();
+        document.getElementById('doc-viewer').innerText = data.content || 'Doc empty';
+      } catch (e) {
+        console.error('Error loading doc', e);
+      }
+    }
+
+    // Init on page load
+    window.addEventListener('DOMContentLoaded', () => {
+      loadWorkflows();
+    });
+  </script>
+</body>
+</html>

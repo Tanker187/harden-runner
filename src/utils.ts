@@ -14,8 +14,8 @@ export function isPlatformSupported(platform: NodeJS.Platform) {
 }
 
 export function chownForFolder(newOwner: string, target: string) {
-  let cmd = "sudo";
-  let args = ["chown", "-R", newOwner, target];
+  const cmd = "sudo";
+  const args = ["chown", "-R", newOwner, target];
   cp.execFileSync(cmd, args);
 }
 

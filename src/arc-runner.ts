@@ -18,7 +18,7 @@ export function isARCRunner(): boolean {
 
 function isSecondaryPod(): boolean {
   const workDir = "/__w";
-  let hasKubeEnv = process.env["KUBERNETES_PORT"] !== undefined;
+  const hasKubeEnv = process.env["KUBERNETES_PORT"] !== undefined;
   return fs.existsSync(workDir) && hasKubeEnv;
 }
 
@@ -30,8 +30,8 @@ export function sendAllowedEndpoints(endpoints: string): void {
   for (let endpoint of allowedEndpoints) {
     endpoint = endpoint.trim();
     if (endpoint.length > 0) {
-      let encodedEndpoint = Buffer.from(endpoint).toString("base64");
-      let endpointPolicyStr = `step_policy_endpoint_${encodedEndpoint}`;
+      const encodedEndpoint = Buffer.from(endpoint).toString("base64");
+      const endpointPolicyStr = `step_policy_endpoint_${encodedEndpoint}`;
       echo(endpointPolicyStr);
       sent++;
     }
@@ -48,7 +48,7 @@ export function sendAllowedEndpoints(endpoints: string): void {
 }
 
 function applyPolicy(count: number): void {
-  let applyPolicyStr = `step_policy_apply_${count}`;
+  const applyPolicyStr = `step_policy_apply_${count}`;
   echo(applyPolicyStr);
 }
 

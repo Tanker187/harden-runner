@@ -44,7 +44,7 @@ import { isPlatformSupported } from "./utils";
       "Telemetry will not be sent to StepSecurity API as disable-telemetry is set to true"
     );
   } else {
-    var web_url = STEPSECURITY_WEB_URL;
+    const web_url = STEPSECURITY_WEB_URL;
     common.printInfo(web_url);
   }
 })();

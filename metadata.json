@@ -1,0 +1,7 @@
+{
+  "name": "StepSecurity Harden-Runner",
+  "description": "Security agent for GitHub-hosted and self-hosted runners: block egress traffic, detect code overwrite, and harden CI/CD workflows.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

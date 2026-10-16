@@ -67,7 +67,7 @@ export async function addSummary() {
 
   let needsSubscription = false;
   try {
-    let data = getAnnotationLogs(process.platform);
+    const data = getAnnotationLogs(process.platform);
     if (
       data !== undefined &&
       data.includes("StepSecurity Harden Runner is disabled")

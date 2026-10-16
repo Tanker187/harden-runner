@@ -155,19 +155,19 @@ async function handleLinuxCleanup() {
     console.log(content);
   }
 
-  var status = "/home/agent/agent.status";
+  const status = "/home/agent/agent.status";
   if (fs.existsSync(status)) {
     console.log("status:");
     var content = fs.readFileSync(status, "utf-8");
     console.log(content);
   }
 
-  var disable_sudo = process.env.STATE_disableSudo;
-  var disable_sudo_and_containers = process.env.STATE_disableSudoAndContainers;
+  const disable_sudo = process.env.STATE_disableSudo;
+  const disable_sudo_and_containers = process.env.STATE_disableSudoAndContainers;
 
   if (disable_sudo !== "true" && disable_sudo_and_containers !== "true") {
     try {
-      var journalLog = cp.execSync(
+      const journalLog = cp.execSync(
         "sudo journalctl -u agent.service --lines=1000",
         {
           encoding: "utf8",
@@ -194,7 +194,7 @@ async function handleMacosCleanup() {
 
   // if agent is installed; wait for it to create done.json
   if (isAgentInstalled(process.platform)) {
-    let macDone = "/opt/step-security/done.json";
+    const macDone = "/opt/step-security/done.json";
     let counter = 0;
     while (true) {
       if (!fs.existsSync(macDone)) {
@@ -211,10 +211,10 @@ async function handleMacosCleanup() {
     }
   }
 
-  let macAgentLog = "/opt/step-security/agent.log";
+  const macAgentLog = "/opt/step-security/agent.log";
   if (fs.existsSync(macAgentLog)) {
     console.log("macAgentLog:");
-    var content = fs.readFileSync(macAgentLog, "utf-8");
+    const content = fs.readFileSync(macAgentLog, "utf-8");
     console.log(content);
   } else {
     console.log("😭 macos agent.log file not found");

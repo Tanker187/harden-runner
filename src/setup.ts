@@ -71,9 +71,9 @@ interface MonitorResponse {
       return;
     }
 
-    var correlation_id = uuidv4();
-    var api_url = STEPSECURITY_API_URL;
-    var web_url = STEPSECURITY_WEB_URL;
+    const correlation_id = uuidv4();
+    const api_url = STEPSECURITY_API_URL;
+    const web_url = STEPSECURITY_WEB_URL;
 
     let confg: Configuration = {
       repo: process.env["GITHUB_REPOSITORY"],
@@ -103,7 +103,7 @@ interface MonitorResponse {
       core.setSecret(confg.api_key);
     }
 
-    let policyName = core.getInput("policy");
+    const policyName = core.getInput("policy");
     if (confg.use_policy_store) {
       console.log(`Fetching policy from policy store`);
       if (confg.api_key === "") {
@@ -116,7 +116,7 @@ interface MonitorResponse {
           const repoName = (process.env["GITHUB_REPOSITORY"] || "").split("/")[1] || "";
           const workflowRef = process.env["GITHUB_WORKFLOW_REF"] || "";
           const workflow = workflowRef.replace(/.*\.github\/workflows\//, "").replace(/@.*/, "");
-          let result: PolicyResponse | null = await fetchPolicyFromStore(
+          const result: PolicyResponse | null = await fetchPolicyFromStore(
             context.repo.owner,
             repoName,
             confg.api_key,
@@ -145,8 +145,8 @@ interface MonitorResponse {
     } else if (policyName !== "") {
       console.log(`Fetching policy from API with name: ${policyName}`);
       try {
-        let idToken: string = await core.getIDToken();
-        let result: PolicyResponse = await fetchPolicy(
+        const idToken: string = await core.getIDToken();
+        const result: PolicyResponse = await fetchPolicy(
           context.repo.owner,
           policyName,
           idToken
@@ -364,7 +364,7 @@ interface MonitorResponse {
       return;
     }
 
-    let _http = new httpm.HttpClient();
+    const _http = new httpm.HttpClient();
     let statusCode: number | undefined;
     _http.requestOptions = { socketTimeout: 3 * 1000 };
     let addSummary = "false";
@@ -433,7 +433,7 @@ interface MonitorResponse {
         cp.execSync("sudo mkdir -p /home/agent");
         chownForFolder(process.env.USER, "/home/agent");
 
-        let isTLS = await isTLSEnabled(context.repo.owner);
+        const isTLS = await isTLSEnabled(context.repo.owner);
         agentInstalled = await installAgent(isTLS, configStr);
 
         break;
@@ -459,7 +459,7 @@ interface MonitorResponse {
     }
 
     if (agentInstalled) {
-      var counter = 0;
+      let counter = 0;
       while (true) {
         if (!fs.existsSync(statusFile)) {
           counter++;
@@ -526,7 +526,7 @@ export async function installAgentForSelfHosted(owner: string, confg: Configurat
   try {
     console.log("Installing Harden Runner agent for self-hosted runner");
 
-    let isTLS = await isTLSEnabled(owner);
+    const isTLS = await isTLSEnabled(owner);
 
     if (!isTLS) {
       console.log("TLS is not enabled for this organization. Agent installation skipped for self-hosted runner.");
@@ -585,7 +585,7 @@ export async function installAgentForBravo(owner: string, confg: Configuration) 
   try {
     console.log("Installing Harden Runner bravo agent for third-party runner");
 
-    let isTLS = await isTLSEnabled(owner);
+    const isTLS = await isTLSEnabled(owner);
 
     if (!isTLS) {
       console.log("TLS is not enabled for this organization. Bravo agent installation skipped.");

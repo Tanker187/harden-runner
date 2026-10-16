@@ -4,6 +4,8 @@
   "description": "Security agent for GitHub-hosted runner: block egress traffic & detect code overwrite to prevent breaches",
   "main": "index.js",
   "scripts": {
+    "dev": "tsx server.ts",
+    "start": "tsx server.ts",
     "build": "npm run main && npm run pre && npm run post",
     "main": "ncc build src/index.ts --source-map",
     "pre": "ncc build src/setup.ts --source-map -o dist/pre",
@@ -31,11 +33,13 @@
     "@actions/tool-cache": "^1.7.1",
     "@babel/helpers": "^7.26.10",
     "ansi-regex": ">=5.0.1",
+    "express": "^5.3.0",
     "is-docker": "^3.0.0",
     "node-fetch": ">=3.2.0",
     "uuid": "^8.3.2"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/jest": "^27.5.2",
     "@types/node": "^16.9.0",
     "@typescript-eslint/eslint-plugin": "^6.1.0",
@@ -48,6 +52,7 @@
     "nock": "^13.3.0",
     "ts-jest": "^29.0.3",
     "ts-node": "^10.9.1",
+    "tsx": "^4.23.15",
     "typescript": "^4.3.5"
   }
 }
